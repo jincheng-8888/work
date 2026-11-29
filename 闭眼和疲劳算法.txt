@@ -1,0 +1,216 @@
+一、疲劳算法（strategyCalculator.calculateStrategy）
+1.消费topic：assess_ai_req_zl，groupId = rule_zl
+PreposeWarnMessageConsumer.handlePreposeVisionMessage
+VisionService.executeAsyncVisionPipeline()
+1.接受消息转成VisionMessage保存到messageRepository（status：ASYNC_PROCESSING），uuid生成的message:msgID放到redis中 
+2.调用视频分析接口，将结果保存到messageRepository（status：RETRY_RESPONSE_SENT）跟上面共用requestId-response，response:requestId放到缓存中，再转成CVResult
+3.processCVResult处理CV
+	3.1 收集指标VideoMetrics放到videoMetricsCache
+		主要收集closeProcessRecord和continuousFrames（单帧confidence >= 0.7）收集连续的帧、置信度、平均置信度、持续时间
+	3.2策略算法判断
+		a.闭眼
+			a1.从continuousFrames找平均置信度> 阈值，找出最大持续时间和最大置信度，累计总持续时间和总平均置信度
+			a2.如果最大持续时间>闭眼持续阈值
+				把各个组中前后帧数在5之内的进行合并，重新计算最大持续时间，记录是最大一次的置信度、持续时间和起止帧
+			a3.如果是总持续时间>闭眼持续阈值 
+				把各个组中前后帧数在5之内的进行合并，重新计算最大持续时间，记录是所有的平均置信度、持续时长和起止帧
+		b.打哈欠
+		confidenceThresholdForYawn 和 totalConfidenceThresholdForYawn两者的区别
+			b1.平均置信度> 阈值，收集最大持续时间和最大置信度、累计总持续时间和总平均置信度
+			b2、b3同上
+		
+		c.玩手机
+			c1.平均置信度> 阈值
+			仅记录当下的平均置信度、持续时长
+		String key = String.format("%.6f_%.6f_%s", 
+                reason.getConfidenceScore(), reason.getDuration(), reason.getType());
+		根据这个key去重reason
+	3.3 策略应用
+		起止时间大了10倍？514行
+		3.3.1 闭眼 + 打哈欠 正报
+		主因：打哈欠，次因：闭眼，reasonDesc描述闭眼N次，最长X秒，打哈欠Y次
+		3.3.2 闭眼或打哈欠
+		打哈欠：主因打哈欠，reasonDesc描述打哈欠Y次 正报
+		闭眼：先判断有没有玩手机，有则直接误报，打上玩手机的标签，再判断有没有向下看，有则直接误报，打上向下看标签
+		主因闭眼，reasonDesc描述闭眼N次，最长X秒，有没有频繁闭眼
+		3.3.3 如果都没有直接误报
+		标签label:11-长时间闭眼，12-频繁闭眼，13-频繁低头，14-玩手机（无），15-一直不闭眼，16-向下看，51-打哈欠
+		
+4.自动计算是否升级
+主因非打哈欠都不托管，主因是打哈欠+人工护航 不托管，只有主因是打哈欠+非人工护航 == 托管
+人工护航：1=频繁眨眼大于3次；2=一直不闭眼；3=高疲劳，半小时内干预过；4=高疲劳，30分钟内出现两次5秒及以上打哈欠；5=中疲劳，30分钟内出现三次5秒及以上打哈欠
+fatigueLevel 疲劳等级在哪里提升的？
+5.构建风控的dto 发送到topic：assess_ai_res_zl，风控结果保存到VisionRes表中
+
+二、风控算法
+1.取前十帧算平均值做为开始值
+2.查询当前摄像拍摄的方向，优先找人工标注的再找算法的
+select * from camera_orientation_judgment where truck_uid='DeGUeTgqGsw6PG2jzexj3A';
+新：收集每秒的帧号，从中抽取一定数量的数量的样本，然取平均数，再判断摄像头方向
+3.根据摄像头拍摄方向确定初始值
+前方：
+/** 左转（负）：yaw ≤ 本值 */
+private double leftTurnDeviationDeg = 35.0;
+/** 右转：yaw ≥ 本值 */
+private double rightTurnDeviationDeg = 35.0;
+/** yaw 回正范围：-本值 &lt; yaw &lt; 本值 */
+private double centerYawDeg = 15.0;
+/** 长时间抬头：pitch ≥ initPitch + 本值 */
+private double headUpDeviationDeg = 15.0;
+/** 长时间低头（负）：pitch ≤ initPitch - 本值 */
+private double headDownDeviationDeg = 15.0;
+/** pitch 回正范围：initPitch - 本值 &lt; pitch &lt; initPitch + 本值 */
+private double centerPitchDeg = 12.0;
+左侧方向：
+s.setLeftTurnDeviationDeg(5.0);
+s.setRightTurnDeviationDeg(65.0);
+s.setCenterYawDeg(5.0);
+s.setHeadUpDeviationDeg(15.0);
+s.setHeadDownDeviationDeg(15.0);
+s.setCenterPitchDeg(12.0);
+右侧方向：
+s.setLeftTurnDeviationDeg(65.0);
+s.setRightTurnDeviationDeg(6.0);
+s.setCenterYawDeg(5.0);
+s.setHeadUpDeviationDeg(15.0);
+s.setHeadDownDeviationDeg(15.0);
+s.setCenterPitchDeg(12.0);
+4.统计当前向后转的时长、次数、角度
+5.统计长短左右转的次数、时长和最大角度
+6.统计长短抬低头的时间，是从抬低头到会正的时间，最大角度
+7.统计频繁强烈抬低头，在强烈范围内的时间，最大角度和次数
+8.收集所有信息
+9.再次统计是否频繁闭眼，记录是否是、闭眼次数、最大闭眼时长
+策略一：通过正视 -》 偏转 -》 正视的方式来收集次数、最大时长、最大角度
+策略二：通过收集帧数判断阈值
+策略三：通过摄像头的朝向来收集帧数判断阈值
+分神所有标签：
+   HEAD_BACKWARD(110, "向后转头", 1),
+    LONG_LEFT_TURN(121, "长时间左转", 3),
+    SHORT_LEFT_TURN(122, "短时间左转", 10),
+    LONG_RIGHT_TURN(131, "长时间右转", 2),
+    SHORT_RIGHT_TURN(132, "短时间右转", 9),
+    LONG_HEAD_DOWN(141, "长时间低头", 4),
+    FREQUENT_HEAD_DOWN(142, "频繁低头", 6),
+    LONG_HEAD_UP(151, "长时间抬头", 5),
+    FREQUENT_HEAD_UP(152, "频繁抬头", 7),
+    NOT_LOOKING_STRAIGHT(161, "不正视前方", 8),
+    FREQUENT_BLINK(171, "频繁眨眼", 11),
+    ABNORMAL(181, "未知", 12),
+    PITCH_TOO_LARGE(191, "俯仰角偏大", 99),
+    YAW_TOO_LARGE(192, "左右转角偏大", 99),
+	
+分神：
+	长时间左右转为正报，短时间左右转、未知（正常帧数<0.5）为误报，其他设为未知
+
+分神默认启用
+长短时间左右转，长时间抬低头，大幅抬低头，回头，不看前方，都开启托管
+
+
+
+        static OrientationThresholdSet leftDefaults() {
+            OrientationThresholdSet s = new OrientationThresholdSet();
+            s.setLeftTurnDeviationDeg(5.0);
+            s.setRightTurnDeviationDeg(65.0);
+            s.setCenterYawDeg(5.0);
+            s.setHeadUpDeviationDeg(15.0);
+            s.setHeadDownDeviationDeg(15.0);
+            s.setCenterPitchDeg(12.0);
+            return s;
+        }
+
+        static OrientationThresholdSet rightDefaults() {
+            OrientationThresholdSet s = new OrientationThresholdSet();
+            s.setLeftTurnDeviationDeg(65.0);
+            s.setRightTurnDeviationDeg(6.0);
+            s.setCenterYawDeg(5.0);
+            s.setHeadUpDeviationDeg(15.0);
+            s.setHeadDownDeviationDeg(15.0);
+            s.setCenterPitchDeg(12.0);
+            return s;
+        }
+		
+3.计算方式
+召回率计算方式：TP/(TP+FN)
+新增自动审核率：当天新增的TP数/当天告警总数
+超高风险漏报率：1-人工护航率
+
+
+长时间左右转当前客服判定：
+1.单次时长超过2s就认为是正报
+2.向下看-- 分神正报
+3.视线是否是在看后视镜，就算是频繁左右转场景下，也属于分神正报
+
+分神——向下看场景
+正报：低头向下看，向下拿东西
+误报：转头看后视镜，低头看仪表盘
+
+
+人工护航：
+1.缓慢睁眼和闭眼
+2.频繁眨眼 
+3.多次挤眼
+
+
+标签优化
+1.长时间闭眼 
+2.标签增加次数和时长
+
+
+830任务
+1.疲劳闭眼误报精确率提升至95%，超高风险漏报率低于2%  814-821 4天
+a.当前疲劳闭眼误报精确率86%
+提升的点：从正常态里捞出疲劳正报--优化统计闭眼和打哈欠时长和策略（正报的精确率可能有影响）
+
+打哈欠时间阈值：0.8
+闭眼阈值：0.8
+增加频繁闭眼的召回
+
+
+b.超高风险漏报率低于2%，目前5个点
+正常态+向下看都要分析
+c.向下看是否也要做一个阈值分布
+
+2.长时间闭眼标签精确率提升至90%以上 819-821 3天
+a.调整闭眼时长+闭眼频次+无法识别去掉长时间标签 -- 效果怎样待定
+
+3.疲劳报警新增眯眼标签 824-826 3天 
+a.从疲劳闭眼中剔除眯眼
+b.将100+向下看 向下看增强
+c.进一步策略优化
+
+任务：
+1.疲劳闭眼误报精确率提升至95%，超高风险漏报率低于2% 
+疲劳闭眼误报精确率目前90%，打哈欠统计时长短，占比60%，闭眼场景占比40%
+2.长时间闭眼标签精确率提升至90%以上 -- 暂停了
+3.疲劳报警新增眯眼标签 -- 臧老师负责
+
+
+试用期目标
+1.疲劳闭眼精确率优化提升至90%。
+a.疲劳闭眼阈值0.99，精确率可达90%
+b.根据时序模型测试曲线，疲劳闭眼阈值0.92时精确率80%
+2.提升长时间闭眼标签精确率至90%。 -- 任务暂停
+3.疲劳误报整体精确率由86%提升至95%
+a.通过优化打哈欠时长到0.8，将频繁闭眼转成无法识别，目前精确率90%
+4.疲劳误报的超高风险漏报率，由5%降低至2%
+a.暂时没有误报转人工护航的数据
+5.完成架构优化改造，支撑风控业务Q4 18万车辆，保证P99 6s，错误率≤0.1%。
+a.任务未开始
+
+
+830问题复盘：
+1.将频繁闭眼次数从3次 -》 5次，增加无法识别减少133个到误报中
+
+
+1.分析826已标注数据中张嘴非打哈欠在算法结果中的占比
+2.补充905线上无法识别误报召回的策略
+3.风控摄像头维护项目交接 -- 下午1点半
+
+strategy.strategy-repository
+R1: 累计重度闭眼保持时长 ≥ 1.5
+R6: 闭眼完整周期 ≥ 6
+R7: 正常态时序模型识别为疲劳闭眼
+R8: 正常态时序模型识别为向下看（0.5-0.6）
+R9: 正常态频繁闭眼标签
+R10: 无疲劳闭眼动作特征

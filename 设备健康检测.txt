@@ -1,0 +1,162 @@
+面部检测
+孙鹏和吴洋 页面
+孙旭 前端开发
+
+frame.shape[:2] -- 图片的高度，宽度，BGR三通道数
+
+用于设备健康度检查（ms-cameracheck）
+172.16.0.185
+root
+fB1$aG2!eJ
+
+
+跳板机 10.1.12.100
+root/VSvh_ShSi7TL
+
+1.创建git仓库
+2.制定健康度抽检方案
+
+通道识别方案：
+1.通过车辆Uid获取对应护航视频，取文件名186开头（186073000589-1）
+2.每个视频通过FFmpeg截一张图片
+3.先识别DMS
+3.1通过色彩饱和度判断是黑白色还是彩色图片
+3.2通过midiaPipe和yolo识别图片中人脸所在的位置判断头像是否在图片中央80%范围内
+4.将剩下的通道视频传入大模型识别ADAS前置摄像头
+
+定期设备健康度检查方案：
+一个月为一个周期，一个周期统计5天按通道数取最大值，如果5天都没有标为异常第6天继续检查直到检测到对应通道为止；检测到之后间隔一个周期再检测结果是否相同，相同则进入下个周期，如不同则重新统计5天
+
+
+入口：
+1.上传离线护航视频
+2.批量导出车辆DMS和ADAS通道信息
+
+scp -J root@10.1.12.100 F:\working\cameracheck\cameracheck.zip root@172.16.0.185:/workspace/repo/docker/faceapi-lgw
+
+docker save -o faceapi-17.tar python:3.12-slim-faceapi-17
+传到服务器后 docker load -i faceapi-17.tar 导入。
+
+
+curl -i -G 'http://127.0.0.1:8001/check_face_exist' \
+  --data-urlencode 'fileType=image' \
+  --data-urlencode 'url=http://10.1.12.100:9090/api/v1/buckets/cvimages/objects/download?preview=true&prefix=_escort_evidence_Cdo7XK5aLEbyccYptLm16_00_65_6504_1_280542da42d64c2abd31d30b63ccddf2.jpg&version_id=null'
+
+
+curl -i -G 'http://172.16.0.185:8001/check_face_exist' \
+  --data-urlencode 'url=http://10.1.12.100:9090/api/v1/buckets/cvimages/objects/download?preview=true&prefix=_escort_evidence_Cdo7XK5aLEbyccYptLm16_00_65_6504_1_280542da42d64c2abd31d30b63ccddf2.jpg&version_id=null'
+  
+curl -i -G "http://172.16.0.185:8001/check_face_exist" --data-urlencode "url=https://gbc.cttic-beidou.com/tpss/message2/CameraShot/2026-10-10/19730613259/adapterCamera_risk_inspection_34dMW2AWk3Hy93fgJhL96_10_ch1_1.jpeg"
+
+curl -X POST http://180.127.11.169:33361/api/v1/analyze/image \
+  -H 'Content-Type: application/json' \
+  -d '{"image_url":"https://gbc.cttic-beidou.com/tpss/message2/CameraShot/2026-10-10/19730613259/adapterCamera_risk_inspection_34dMW2AWk3Hy93fgJhL96_10_ch1_1.jpeg","output":{"include_objects":true}}'
+  
+  
+http://10.1.12.100:9090/api/v1/buckets/cvimages/objects/download?preview=true&prefix=_escort_evidence_Cdo7XK5aLEbyccYptLm16_00_65_6504_1_280542da42d64c2abd31d30b63ccddf2.jpg
+
+curl.exe -X POST http://180.127.11.169:33361/api/v1/analyze/image -H "Content-Type: application/json" -d "{\"image_url\":\"http://10.1.12.100:9090/api/v1/buckets/cvimages/objects/download?preview=true&prefix=_escort_evidence_Cdo7XK5aLEbyccYptLm16_00_65_6504_1_280542da42d64c2abd31d30b63ccddf2.jpg\",\"output\":{\"include_objects\":true}}"
+
+
+curl -i -G 'http://127.0.0.1:8003/check_face_exist' \
+  --data-urlencode 'url=http://172.17.0.6:9001/api/v1/buckets/test/objects/download?preview=true&prefix=dsm1.png'
+  
+
+
+curl -X POST http://180.127.11.169:33361/api/v1/analyze/image \
+  -H 'Content-Type: application/json' \
+  -d '{"image_url":"http://10.1.12.100:9090/api/v1/buckets/cvimages/objects/download?preview=true&prefix=_escort_evidence_Cdo7XK5aLEbyccYptLm16_00_65_6504_1_280542da42d64c2abd31d30b63ccddf2.jpg","output":{"include_objects":true}}'
+  
+  
+  
+  
+  {
+  "image_url": "https://your-image-server.example/road.jpg",
+  "include_objects": true
+}
+
+POST /api/v1/analyze/image
+
+
+# 文件服务器配置
+file:
+  bucketName: cvresulttest
+  oss:
+    enable: true  # 是否启用OSS存储，如果启用OSS则优先使用OSS
+    endpoint: http://192.168.12.239:9000
+    access-key: hMZZ1asiqqMvSNcRPPFg
+    secret-key: ardbnhHPcjM8TCQ5dejArT1n2G4CTBnKARbL55h4
+  getProxyPath: http://192.168.12.49:8081/cv_file
+  
+  
+  域名信息
+终端节点（Endpoint）
+https://hainan-2.zos.ctyun.cn
+Bucket外网访问
+https://jxcvbucket.hainan-2.zos.ctyun.cn
+同资源池内网访问（IPV4）
+http://100.127.236.130
+同资源池内网访问（IPV6）
+100:0:27:3:0:0:255:1011
+
+
+FGI9BU94QCAK79BMG475
+m0fTZhQZQ5QnRtRzKFqD0IwFB6EG7Uekq6Y6xoPP
+
+
+10.233.200.81
+root
+3zc$Bup2$#Kx
+
+需求：将/data/facecheck目录下的文件上传到oss中，使用外网的方式上传，原始目录中有具体的文件目录，例如：20250904，该目录下有具体的图片，上传到oss服务器后还要保持原始的文件夹不变
+
+按日迁移
+python3 minio2zos_mirror.py --prefix 20260102
+
+按月迁移
+nohup python3 minio2zos_mirror.py --month 202611 > minio2zos_mirror_202611.log 2>&1 &
+
+nohup python3 minio2zos_mirror.py --prefix 20260105/ > minio2zos_mirror_1.log 2>&1 &
+
+
+docker exec equipmentcheck-10 sh -c '
+cd /app/logs
+echo "当天 begin 总量: $(grep -c -- "- begin" app_1.log)"
+echo "===== 每小时 ====="
+grep -- "- begin" app_1.log \
+  | awk "{print substr(\$2,1,2)}" \
+  | sort | uniq -c \
+  | awk "{n[\$2]=\$1} END{for(i=0;i<24;i++){hh=sprintf(\"%02d\",i); printf \"%s\t%d\n\",hh,n[hh]+0}}"
+
+echo "===== 开始实时追踪日志 ====="
+tail -f /app/logs/app_1.log
+'
+
+
+F=/app/logs/app_1.log.2026-11-18.gz; D=$(echo "$F" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}'); echo "$D begin 总量: $(zcat "$F" | grep -c -- '- begin')"; zcat "$F" | grep -- '- begin' | awk '{print substr($2,1,2)}' | sort | uniq -c
+
+docker exec equipmentcheck-10 sh -c '
+cd /app/logs
+F=app_1.log.2026-11-19.gz
+D=$(echo "$F" | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}")
+echo "$D begin 总量: $(zcat "$F" | grep -c -- "- begin")"
+zcat "$F" | grep -- "- begin" | awk "{print substr(\$2,1,2)}" | sort | uniq -c '
+
+
+
+# 查1月份有多少张图片
+for d in 202601*; do echo "$d $(ls -1 "$d" | grep -c '\.jpg$')"; done
+
+# 后台执行 6-31日
+nohup bash -c '
+for i in $(seq 6 31); do
+  day=$(printf "%02d" "$i")
+  echo "===== 202601${day} $(date) ====="
+  python3 minio2zos_mirror.py --prefix "202601${day}/"
+done
+echo "===== ALL DONE $(date) ====="
+' > migrate_20260106-31.log 2>&1 &
+echo "PID: $!"
+
+
+http://172.16.0.252:8000/equipment-check/20261101/17ZKjSyizNRNqk4UdA5fq0.jpg

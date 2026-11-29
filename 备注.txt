@@ -1,0 +1,148 @@
+备注
+Angle  角度
+algorithm		算法
+cameraOrient	相机方向
+Custody			监管
+CameraShootingOrientation	相机拍摄方向
+Cumulative		累计
+Deviation		偏差
+Deg				度
+Episodes		数量
+Judgment		判决
+representative	代表
+suspected		疑似
+assess 			评估
+
+ObjectMapper objectMapper = new ObjectMapper();
+objectMapper.writeValueAsString(messageData)
+inferResult = objectMapper.readValue(responseJson, CVInferResult.class);
+ObjectMapper objectMapper = new ObjectMapper();
+        // 方式1：直接解析为JsonNode，获取url
+        String url = objectMapper.readTree(json).get("url").asText();
+Map<String, Object>  messageData
+messageData.get("truckUid") != null ? String.valueOf(messageData.get("truckUid"))
+
+
+------------------------------------------------------------------------------
+excel操作：
+1.方法：定位条件 + 删除（最精准）
+选中数据列（比如包含"属实/未知/误报/空白"的那一列）
+按 Ctrl + G 或 F5 打开"定位"对话框
+点击 "定位条件" 按钮
+选择 "空值" → 点击"确定"
+此时所有空白单元格会被选中
+右键点击任意选中的空白单元格 → 选择 "删除"
+在弹出的对话框中选 "整行" → 点击"确定"
+
+=HYPERLINK(E2,E2)
+
+输入整列 Ctrl + Enter
+
+2.正报统计(H:客服结果，I：算法结果)
+=IF(I2=2,"",IF(I2="","",IF(AND(H2=0,I2=0),"TP",IF(AND(H2=1,I2=0),"FP",IF(AND(H2=2,I2=0),"FP",IF(AND(H2<>1,I2=1),"FN","TN"))))))
+
+精确率= (H2=0,I2=0)/(H2=0,I2=0)+(H2=1,I2=0)
+
+3.误报统计
+=IF(I2=2,"",IF(I2="","",IF(AND(H2=1,I2=1),"TP",IF(AND(H2=0,I2=1),"FP",IF(AND(H2=2,I2=1),"FP",IF(AND(H2<>0,I2=0),"FN","TN"))))))
+精确率= (H2=1,I2=1)/(H2=1,I2=1)+(H2=0,I2=1)
+
+分神优化
+1.视线是否是在看后视镜，就算是频繁左右转场景下，也属于分神正报
+2.向下看-- 分神正报
+
+4.表格操作
+从C2中提取主因
+=MID(C2, FIND("""type"":""", C2)+LEN("""type"":"""), FIND("""", C2, FIND("""type"":""", C2)+LEN("""type"":""")+1) - (FIND("""type"":""", C2)+LEN("""type"":""")))
+从C2中提取主因的时长
+=--MID(C2, FIND("""duration"":", C2)+LEN("""duration"":"), IFERROR(FIND(",", C2, FIND("""duration"":", C2)), FIND("}", C2, FIND("""duration"":", C2))) - (FIND("""duration"":", C2)+LEN("""duration"":")))
+
+=MID(C2, FIND("""reasonDesc"":""", C2) + 15, FIND("""", C2, FIND("""reasonDesc"":""", C2) + 15) - FIND("""reasonDesc"":""", C2) - 15)
+
+
+任务一：
+分神正报、误报精确率提升至90%，
+疲劳正报疲劳闭眼精确率提升至95%，自动审核率不低于75% 
+计划时间：7.27--8.7 10天
+方案: 通过时序模型对疲劳闭眼进行增强
+当前时序模型对疲劳闭眼精确率是多少，当前疲劳闭眼自动审核率计算方式： 识别出疲劳闭眼的数量 / 数据集中疲劳闭眼场景的总数量
+
+任务二：
+疲劳正报打哈欠精确率提升至90%，自动审核率不低于73%
+计划时间:8.1--8.15 10天 
+方案：打哈欠精细化识别，增加轻度打哈欠、重度打哈欠两种分类，并且识别出说话、吃东西等非打哈欠场景到误报中。 --通过时序模型识别
+
+
+任务三：
+疲劳误报精确率提升至95%，疲劳误报超高风险漏报率降低至2%，自动审核率不低于70%
+
+任务四：
+疲劳标签长时间闭眼精确率提升至90%，分神标签长时间左右转精确率提升至95%
+
+任务五：
+架构优化改造，支撑风控业务规划业务量(Q4 18W)
+
+
+NO_PROXY
+localhost,127.0.0.1,::1,192.168.13.21
+---------------------------------------------------------------------------------------------------------------
+jvm内存排查
+1.jps -l 查java进程ID
+2.jstat -gcutil <PID> 1s 每秒打印一次
+	E (Eden区) 和 O (Old区) 的使用率是否持续飙升到很高（如90%以上）。
+	FGC (Full GC次数) 是否增长频繁，且 FGCT (Full GC总耗时) 持续增加。
+	如果老年代（O）满了，并且频繁Full GC，通常意味着堆内存存在泄漏或压力过大
+3.jmap -histo <PID> | head -20 查看堆中前20个占用空间最大的对象类型
+内存泄漏（Memory Leak）：生命周期本应结束的对象，因为被意外的GC Root引用而无法回收，导致内存占用持续上升。在jstat中表现为，多次Full GC后，老年代（Old区）的使用率仍然很高，无法有效下降。
+内存抖动（Memory Churn）：短时间内大量创建了临时对象，导致Young GC非常频繁，甚至频繁触发Full GC。通过jstat能看到Eden区使用率快速升高，YGC（Young GC次数）增长迅速。
+4.在JVM启动参数中添加 -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/path/to/dumps。这样当发生OOM时，JVM会自动生成dump文件，这是保留现场最保险的方式。
+5.# 使用 jstack 查看线程堆栈，找出哪些线程正在大量创建这些对象
+jstack 26226 > stack.log
+
+
+
+"type":12
+
+SELECT *
+FROM (
+    SELECT *,
+           ROW_NUMBER() OVER (PARTITION BY truck_uid ORDER BY created_at desc) AS rn
+    FROM vision_res
+    WHERE truck_uid IN (
+        'GRvf3nSPqbwByA9RcRBCvf','GSBmcGPJtRc7Rqpa9yoMdj','AMrZc7rknKRNruL29aRmk6','AH8gmu167RC5T5xRYSB9Nz','ALTyRnfRUUupPs6m455Zjq'
+    )
+    AND type = 1 
+) t
+WHERE rn <= 5;
+
+uv pip install llama-cpp-python \
+  --index-url https://pypi.tuna.tsinghua.edu.cn/simple \
+  --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu121 \
+  --index-strategy unsafe-best-match
+  
+export HF_ENDPOINT=https://hf-mirror.com
+export HF_TOKEN="ms-651ff8dc-e41f-44d0-8bd1-180da6503dea"
+  
+uv run --with huggingface_hub hf download Jackrong/DeepSeek-V4-Pro-Qwen3.5-9B-MTP-GGUF \
+  --token $HF_TOKEN \
+  --local-dir ./models/DeepSeek-V4-Pro-Qwen3.5-9B-MTP-GGUF
+
+
+uv run python -m llama_cpp.server \
+  --model ./DeepSeek-V4-Pro-Qwen3.5-9B-MTP-Q4_K_M.gguf \
+  --model_alias deepseek-9b \
+  --chat_format mtmd \
+  --clip_model_path ./mmproj-F32.gguf \
+  --n_gpu_layers -1 \
+  --n_ctx 8192 \
+  --host 0.0.0.0 \
+  --port 6000
+  
+root@ecm-faca-0003:/home/app/models/DeepSeek-V4-Pro-Qwen3.5-9B-MTP-GGUF# llama-server \
+  -m ./DeepSeek-V4-Pro-Qwen3.5-9B-MTP-Q4_K_M.gguf \
+  --mmproj ./mmproj-F32.gguf \
+  --alias deepseek-9b \
+  --n-gpu-layers -1 \
+  --ctx-size 8192 \
+  --reasoning off \
+  --host 0.0.0.0 --port 6000

@@ -1,0 +1,306 @@
+#统计每天耗时时间（注意type）
+select TIMESTAMPDIFF(SECOND,t.processTime,t.createTime) AS dualtime,count(1) from (
+	select MIN(processed_at) as processTime,MAX(created_at) as createTime,warn_id from vision_messages
+	where processed_at BETWEEN '2026-08-05' and '2026-08-06' GROUP BY warn_id
+) t GROUP BY dualtime ORDER BY dualtime
+HAVING dualtime > 8
+
+select t.date_only as dateTime,TIMESTAMPDIFF(SECOND,t.processTime,t.createTime) AS dualtime,count(1) from (
+	select MIN(processed_at) as processTime,MAX(created_at) as createTime,warn_id,DATE(processed_at) as date_only from vision_messages
+	where processed_at > '2026-11-13' GROUP BY warn_id,date_only
+) t GROUP BY dateTime,dualtime ORDER BY dateTime,dualtime
+
+#查具体响应时长的告警
+select TIMESTAMPDIFF(SECOND,MIN(processed_at),MAX(created_at)) AS dualtime,MIN(processed_at) as processTime,MAX(created_at) as createTime,warn_id from vision_messages
+	where processed_at BETWEEN '2026-08-10' and '2026-08-11' GROUP BY warn_id
+	HAVING dualtime = 9
+
+#统计每天告警总数（注意type）
+select DATE(processed_at) as date_only,count(1) from vision_messages
+where status ='ASYNC_PROCESSING' and processed_at BETWEEN '2026-08-07' and '2026-08-15'
+GROUP BY date_only ORDER BY date_only
+
+#统计耗时低于8s总数（注意type）
+SELECT SUM(num) AS total_num
+FROM (
+    SELECT 
+        TIMESTAMPDIFF(SECOND, t1.processed_at, t2.created_at) AS dualtime,
+        COUNT(*) AS num
+    FROM vision_messages t1 
+    INNER JOIN vision_res t2 
+        ON t1.warn_id = t2.warn_id COLLATE utf8mb4_unicode_ci
+    WHERE t1.type = 1 
+        AND t1.`status`='ASYNC_PROCESSING'
+        AND t1.processed_at BETWEEN '2026-08-05' and '2026-08-06'
+    GROUP BY dualtime
+    HAVING dualtime < 8
+) AS subquery;
+
+#统计请求QPS
+select DATE(processed_at) as date_only,
+DATE_FORMAT(vm.processed_at , '%Y-%m-%d %H:%i:%s') AS second,
+    COUNT(*) AS qps
+from vision_messages vm 
+where vm.processed_at BETWEEN '2026-08-19' and '2026-08-25' and vm.status ='ASYNC_PROCESSING'
+GROUP BY date_only,second
+
+统计超时时间的qps
+select count(1),vm1.processed_at from vision_messages vm1 where vm1.processed_at in (
+	select DISTINCT(vm.processed_at) from vision_messages vm where 
+	vm.processed_at > '2026-06-18 18:00' and vm.processed_at < '2026-06-19 18:00' and  vm.request_id like '%-response'
+	and TIMESTAMPDIFF(SECOND,vm.processed_at,vm.created_at) >= 180
+) and vm1.request_id not like '%-response'
+GROUP BY vm1.processed_at ORDER BY vm1.processed_at
+
+
+# 统计分神-正报数量
+select count(*) from vision_res vr where vr.created_at > '2026-6-17 20:50' and vr.`type` =2 and vr.res=0;
+
+# 统计分神-误报数量
+select count(*) from vision_res vr where vr.created_at > '2026-6-17 20:50' and vr.`type` =2 and vr.res=1;
+
+# 统计分神-无法识别数量
+select count(*) from vision_res vr where vr.created_at > '2026-6-17 20:50' and vr.`type` =2 and vr.res=2;
+
+#统计infer整个链路时间
+select TIMESTAMPDIFF(SECOND,t1.processed_at,t2.created_at) AS dualtime, count(*) from vision_messages t1 
+INNER JOIN vision_res t2 
+on t1.warn_id = t2.warn_id COLLATE utf8mb4_unicode_ci
+where t1.request_id like '%-cv-infer' and t1.created_at > '2026-07-07 22:30:00'
+group by dualtime
+order by dualtime DESC; 
+
+#统计response整个链路时间
+select TIMESTAMPDIFF(SECOND,t1.processed_at,t2.created_at) AS dualtime, count(*) from vision_messages t1 
+INNER JOIN vision_res t2 
+on t1.warn_id = t2.warn_id COLLATE utf8mb4_unicode_ci
+where t1.request_id like '%-response' and t1.created_at > '2026-07-07 22:30:00'
+group by dualtime
+order by dualtime DESC; 
+
+#统计时序模型的请求时间
+select TIMESTAMPDIFF(SECOND,processed_at,created_at) AS dualtime,warn_id from vision_messages 
+where request_id like '%-cv-infer' and created_at > '2026-07-18 00:00:00' 
+HAVING dualtime > 100
+
+#统计正误率
+select vr.created_at , vr.warn_id, mr.manual_res '客服判定结果（0正确，1错误，2未知）' ,vr.res '算法识别结果（0正例，1负例）', '' as '指标收集', vr.result_json '判定结果', vr.pose_metrics '角度指标', vr.url '视频url' 
+from vision_res vr 
+inner join manual_res mr on vr.warn_id  = mr.warn_id 
+where 
+vr.warn_id  in (
+	select vt.warn_id from (
+		select vr2.warn_id,count(*) wcnt
+		from vision_res vr2 
+		where vr2.created_at > '2026-07-08'
+		group by vr2.warn_id 
+		having wcnt = 1
+		) vt
+)
+union all
+
+-- 194
+select distinct vr.created_at , vr.warn_id, mr.manual_res '客服判定结果（0正确，1错误，2未知）' ,vr.res '算法识别结果（0正例，1负例）', '' as '指标收集', vr.result_json '判定结果', vr.pose_metrics '角度指标', vr.url '视频url' 
+from vision_res vr 
+inner join manual_res mr on vr.warn_id  = mr.warn_id and mr.manual_res = 0
+where 
+vr.warn_id  in (
+	select vt.warn_id from (
+		select vr2.warn_id,count(*) wcnt
+		from vision_res vr2 
+		where vr2.created_at > '2026-07-08'
+		group by vr2.warn_id 
+		having wcnt > 1
+		) vt
+)
+
+union all
+
+select distinct vr.created_at , vr.warn_id, mr.manual_res '客服判定结果（0正确，1错误，2未知）' ,vr.res '算法识别结果（0正例，1负例）', '' as '指标收集', vr.result_json '判定结果', vr.pose_metrics '角度指标', vr.url '视频url' 
+from vision_res vr 
+inner join manual_res mr on vr.warn_id  = mr.warn_id and mr.manual_res <> 0
+where 
+vr.warn_id  in (
+	select vt.warn_id from (
+		select vr2.warn_id,count(*) wcnt
+		from vision_res vr2 
+		where vr2.created_at > '2026-07-08'
+		group by vr2.warn_id 
+		having wcnt > 1
+		) vt
+)
+and vr.warn_id not in 
+(
+  select t.warn_id from 
+  (
+	select distinct vr.created_at , vr.warn_id, mr.manual_res '客服判定结果（0正确，1错误，2未知）' ,vr.res '算法识别结果（0正例，1负例）', '' as '指标收集', vr.result_json '判定结果', vr.url '视频url' 
+	from vision_res vr 
+	inner join manual_res mr on vr.warn_id  = mr.warn_id and mr.manual_res = 0
+	where 
+            vr.warn_id  in (
+		select vt.warn_id from (
+			select vr2.warn_id,count(*) wcnt
+			from vision_res vr2 
+			where vr2.warn_id in ('13131','323232','322311','452212')
+			group by vr2.warn_id 
+			having wcnt > 1
+			) vt
+	)
+	) t
+) 
+
+
+
+SELECT * 
+FROM camera_orientation_judgment t1
+WHERE t1.manual_labeled_at > '2026-07-20'
+  AND EXISTS (
+    SELECT 1 
+    FROM camera_orientation_collection t2
+    WHERE t2.truck_uid = t1.truck_uid COLLATE utf8mb4_unicode_ci
+      AND t2.video_url IS NOT NULL
+  );
+	
+select warn_id,content -> '$.predictions[0].label' as label ,content -> '$.predictions[0].score'  from vision_messages
+where warn_id in ('5b7ead085fb44187ad703dcdde9d5160','a0a5da0737224373b6cc701bde2b09bb','fd3bcf9059534e148337c6124c7ec0e1','7f3b2e92168b42d4ae72af140be9249e') and status='ASYNC_RESPONSE_INFER'	
+
+
+SELECT warn_id,
+    -- 统计中度闭眼出现次数
+    (SELECT COUNT(*) 
+     FROM JSON_TABLE(
+         JSON_EXTRACT(metrics_json, '$.continuousFrameForCloseeyeProcess."闭眼过程".currentSequence.closeProcessDescs'),
+         '$[*]' COLUMNS(desc_value VARCHAR(255) PATH '$')
+     ) AS jt
+     WHERE desc_value LIKE '%中度闭眼%'
+    ) AS 中度闭眼次数,
+    
+    -- 统计重度闭眼出现次数
+    (SELECT COUNT(*) 
+     FROM JSON_TABLE(
+         JSON_EXTRACT(metrics_json, '$.continuousFrameForCloseeyeProcess."闭眼过程".currentSequence.closeProcessDescs'),
+         '$[*]' COLUMNS(desc_value VARCHAR(255) PATH '$')
+     ) AS jt
+     WHERE desc_value LIKE '%重度闭眼%'
+    ) AS 重度闭眼次数,JSON_EXTRACT(metrics_json, '$.totalFrames') AS totalFrames
+FROM vision_res
+WHERE warn_id in  ('88a89adf34334d36b1267c4c2d8fb118')
+
+SELECT 
+    warn_id,
+    COALESCE(jt1.total_duration, 0) AS `打哈欠_duration总和`,
+    COALESCE(jt2.total_duration, 0) AS `闭眼_duration总和`
+FROM vision_res
+LEFT JOIN LATERAL (
+    SELECT SUM(duration) AS total_duration
+    FROM JSON_TABLE(
+        JSON_EXTRACT(metrics_json, '$.continuousFrames."打哈欠".sequences'),
+        '$[*]' COLUMNS(duration FLOAT PATH '$.duration')
+    ) AS jt
+) AS jt1 ON TRUE
+LEFT JOIN LATERAL (
+    SELECT SUM(duration) AS total_duration
+    FROM JSON_TABLE(
+        JSON_EXTRACT(metrics_json, '$.continuousFrames."闭眼".sequences'),
+        '$[*]' COLUMNS(duration FLOAT PATH '$.duration')
+    ) AS jt
+) AS jt2 ON TRUE
+WHERE warn_id  = 'f788002f287b4d4fb4f5195f892680b8';
+
+SELECT t1.* 
+FROM vision_res t1 
+WHERE EXISTS (
+    SELECT 1 
+    FROM vision_messages t2 
+    WHERE t2.request_id in ('NIqZF3ySTeTh2OmBWgr1pI','vRbfMJgyQJ0AobNgyPtHMv','RHz4DIo4vheicp2WDVhkLz','hFzNp4140KyzkfAY45S9ep','hUbq5f71DT1f84eFlrYVaT','osHxB72aLLLEVyKN98SaQL','QlYe6H62nnETRAy7npY5oE','rRRqdHnuxGWxXfyqGGlfgl','cnaM6kjgVrZYWevkUrw4L0','LlTOdID74YKJ96UR70aNyD')
+      AND t1.warn_id = t2.warn_id
+);
+
+SELECT truck_uid 
+FROM camera_orientation_judgment t1
+WHERE t1.manual_labeled_at > '2026-07-15'
+  AND EXISTS (
+    SELECT 1 
+    FROM camera_orientation_collection t2
+    WHERE t2.truck_uid = t1.truck_uid COLLATE utf8mb4_unicode_ci
+      AND t2.video_url IS NOT NULL
+  );
+  
+SELECT truck_uid FROM camera_orientation_judgment t1
+WHERE t1.manual_labeled_at is null 
+  AND EXISTS (
+    SELECT 1 
+    FROM camera_orientation_collection t2
+    WHERE t2.truck_uid = t1.truck_uid COLLATE utf8mb4_unicode_ci
+      AND t2.video_url IS NOT NULL
+  );
+	
+select warn_id,content -> '$.predictions[0].label',content -> '$.predictions[0].score' from vision_messages where warn_id in ('1aa6bea54e9d4f0db328f59f914bf290') and `status`='ASYNC_RESPONSE_INFER'	
+	
+-----------------------------------------------------------------------------------------
+
+-- 第一步：复制表结构（包含索引、约束等）
+CREATE TABLE camera_orientation_conection_bak LIKE camera_orientation_conection;
+
+-- 第二步：复制数据
+INSERT INTO camera_orientation_conection_bak SELECT * FROM camera_orientation_conection;
+这样就会生成一个叫 camera_orientation_conection_bak 的新表，内容和原表完全一样。
+
+
+CREATE TABLE camera_orientation_judgment_bak20260903 LIKE camera_orientation_judgment;
+INSERT INTO camera_orientation_judgment_bak20260903 SELECT * FROM camera_orientation_judgment;
+RENAME TABLE camera_orientation_judgment_bak20260903 TO camera_orientation_judgment;
+
+
+SELECT warn_id, max_label, max_score
+FROM (
+    SELECT 
+        vm.warn_id,
+        jt.label AS max_label,
+        jt.score AS max_score,
+        ROW_NUMBER() OVER (PARTITION BY vm.warn_id ORDER BY jt.score DESC) AS rn
+    FROM vision_messages vm,
+    JSON_TABLE(
+        vm.content,
+        '$.predictions[*]' COLUMNS (
+            label VARCHAR(100) PATH '$.label',
+            score DECIMAL(10,6) PATH '$.score'
+        )
+    ) AS jt
+    WHERE vm.warn_id IN (
+        '80521ccb48674d2980519a9c04850d7c','cc7c3eb29f9e482cb593dee4b821a58a'
+    )
+      AND vm.`status` = 'ASYNC_RESPONSE_INFER'
+) ranked
+WHERE rn = 1;
+
+SELECT
+    t1.warn_id,
+    MAX(CASE WHEN jt.label = 'drowsy_eye_closure'   THEN jt.score END) AS drowsy_eye_closure_score,
+    MAX(CASE WHEN jt.label = 'active_looking_down'  THEN jt.score END) AS active_looking_down_score,
+    MAX(CASE WHEN jt.label = 'squinting_eye'        THEN jt.score END) AS squinting_eye_score
+FROM vision_messages t1
+LEFT JOIN JSON_TABLE(
+    CASE
+        WHEN t1.content IS NULL OR t1.content = '' THEN '{"predictions":[]}'
+        WHEN JSON_VALID(t1.content) THEN t1.content
+        ELSE '{"predictions":[]}'
+    END,
+    '$.predictions[*]' COLUMNS (
+        label VARCHAR(64) PATH '$.label',
+        score DOUBLE      PATH '$.score'
+    )
+) AS jt
+    ON jt.label IN ('drowsy_eye_closure','active_looking_down','squinting_eye')
+WHERE t1.warn_id IN ('037d95a71cca47e09beaa0a48229fa03','48ad1b72e00441ce9a325f1bc2f9ea34','5c0b0d9928d043d2816cbe4aa2f00f2e','5b515830e48c40c08701055074eb950b','a838755238b64a90bed42a2cd6ccd51a','1fd4299db5784699b29a88643af7805a','')
+  AND t1.`status` = 'ASYNC_RESPONSE_INFER'
+GROUP BY t1.warn_id;
+
+-----------------------------------------------------------------------------------------
+手动添加摄像头朝向
+INSERT INTO `vision_db`.`camera_orientation_collection` ( `warn_id`, `truck_uid`, `video_url`, `alarm_type`, `alarm_time`, `created_at`) 
+VALUES ('51c9bffc2b8e411495817b65f4e1f120', '286yYypuUS733enp5JhLjg', 'https://gbc.cttic-beidou.com/tpss/file/2026-09-20/13924120370/8405a3a88f344e48995e767f7cb7d6ad/02_01_6504_1_8405a3a88f344e48995e767f7cb7d6ad.mp4', 0, '2026-11-23 16:02:23', '2026-11-23 16:02:23');
+
+
+INSERT INTO `vision_db`.`camera_orientation_judgment` (`truck_uid`, `camera_orientation`, `need_manual_label`, `manual_orientation`, `pitch_orientation`, `manual_labeled_at`, `manual_labeled_by`, `pending_identify_flag`, `created_at`, `updated_at`) 
+VALUES ('286yYypuUS733enp5JhLjg', 1,0, 1, 0, '2026-10-19 03:26:25', 'qiankun.lou', 0, '2026-11-23 16:02:23', '2026-11-23 16:02:23');

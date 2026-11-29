@@ -1,0 +1,52 @@
+## 安装pip 25.2
+curl https://bootstrap.pypa.io/get-pip.py -o get-pip.py
+
+python get-pip.py pip==25.2
+
+
+
+
+
+## 使用pip安装依赖包
+pip install -U pip setuptools wheel -i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com
+
+pip install gunicorn -i https://mirrors.aliyun.com/pypi/simple/
+
+
+
+pip install numpy -i https://mirrors.aliyun.com/pypi/simple/
+
+
+
+
+pip install torch torchvision torchaudio -i https://mirrors.aliyun.com/pypi/simple/
+
+
+
+# 安装cv2
+pip install opencv-python -i https://mirrors.aliyun.com/pypi/simple/
+pip install opencv-contrib-python -i https://mirrors.aliyun.com/pypi/simple/
+
+
+
+pip install tqdm -i https://mirrors.aliyun.com/pypi/simple/
+
+pip install flask --ignore-installed -i https://mirrors.aliyun.com/pypi/simple/
+
+
+pip install flask-cors confluent-kafka -i https://mirrors.aliyun.com/pypi/simple/
+
+
+pip install confluent-kafka -i https://mirrors.aliyun.com/pypi/simple/
+
+
+pip install pandas -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+pip install kafka-python -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+ 
+pip install pymysql -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+
+pip install openpyxl -i https://pypi.tuna.tsinghua.edu.cn/simple
+

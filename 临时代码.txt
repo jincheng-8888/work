@@ -1,0 +1,27 @@
+ // 先过滤满足置信度阈值的序列，再找出最大duration
+            double maxDuration = 0;
+            double maxDurationConfidence = 0;
+            for (MetricsCollector.FrameSequence sequence : record.getSequences()) {
+                log.debug("检查打哈欠序列 [{}-{}]: 置信度={}, 持续时间={}秒",
+                        sequence.getStartFrame(), sequence.getEndFrame(),
+                        sequence.getAverageConfidence(), sequence.getDuration());
+                if (sequence.getAverageConfidence() >= npdStrategyProperties.getConfidenceThresholdForYawn()) {
+                    if (sequence.getDuration() > maxDuration) {
+                        maxDuration = sequence.getDuration();
+                        maxDurationConfidence = sequence.getAverageConfidence();
+                    }
+                }
+            }
+            // 最大持续时长 >= 配置阈值则记录
+            if (maxDuration >= npdStrategyProperties.getDurationThresholdForYawn()) {
+                StrategyResult.Reason reason = new StrategyResult.Reason();
+                reason.setType(type);
+                reason.setConfidenceScore(Double.valueOf(String.format("%.2f", maxDurationConfidence)));
+                reason.setDuration(Double.valueOf(String.format("%.2f", maxDuration)));
+                reasons.add(reason);
+                log.debug("[打哈欠]发现满足策略条件的{}: 置信度={}, 持续时长={}秒",
+                        type, reason.getConfidenceScore(), reason.getDuration());
+            } else {
+                log.info("[打哈欠]序列不满足策略条件: 置信度阈值={}, 持续时间阈值={}秒",
+                        npdStrategyProperties.getConfidenceThresholdForYawn(), npdStrategyProperties.getDurationThresholdForYawn());
+            }

@@ -1,0 +1,76 @@
+召回100个
+
+100个
+
+TP，FP
+
+TP/(TP+FP) =IF(A2=2,"",IF(A2="","",IF(AND(#REF!=0,A2=0),"TP",IF(AND(#REF!=1,A2=0),"FP",IF(AND(#REF!=2,A2=0),"FP",IF(AND(#REF!<>1,A2=1),"FN","TN"))))))
+
+=IF(A2=2,"",IF(A2="","",IF(AND(#REF!=1,A2=1),"TP",IF(AND(#REF!=0,A2=1),"FP",IF(AND(#REF!=2,A2=1),"FP",IF(AND(#REF!<>0,A2=0),"FN","TN"))))))
+
+=IF(F2=2,"",IF(F2="","",IF(AND(E2=0,F2=0),"TP",IF(AND(E2=1,F2=0),"FP",IF(AND(E2=2,F2=0),"FP",IF(AND(E2<>1,F2=1),"FN","TN"))))))
+
+分神正报判定标准发生变化
+1.时长上：之前司机视线离开前方超过2秒才算正报，现在只要出现与驾驶无关视线不在前方的一律判定为正报；例如短时间向下看；
+2.动作上：新增低头拿东西、吃东西喝水、抬头、玩手机
+
+
+
+分神误报的判断标准发生变化，之前只要司机视线离开前方不超过2秒都算误报，现在只要出现与驾驶无关的动作一律判定为正报，例如短时间向下看，短时间抬头，短时间玩手机；此外在低头拿东西、吃东西、喝水等新增场景目前算法暂时不能识别。
+
+天津的
+总共193个
+134个误报+9个纠偏
+向下看+玩手机 共40个
+抬头 2个
+
+143/151=94.7%
+
+"squinting_eye";
+	
+	
+优化批跑策略，定义好批跑参数后，第一轮正常跑，第二轮使用第一轮查出来的结果直接校验新一轮的阈值参数，考虑上述方式有没有问题
+
+当前任务分成两块，一块是模型识别结果，另一块是按照策略阈值对模型识别结果进行判断；这里可以复用第一块算法识别的结果，当前这个结果放在vision_messages表中，可以通过第一轮结果中每一个warnid从数据库中读取对应的模型识别的结果，
+然后校验该轮新的策略阈值，将结果写入vision_res中，写入时warnid可以变成warnid_2（轮号）,runId也可以新生成
+
+解答：
+3.1 建议跑第二轮时manual_res中也加入 warnId_2，第二轮也生成新的runid
+3.2 第一轮正常跑，第二轮开始warnid变成warnId_2（2轮号），生成新的runid，导出数据时按新的runid查
+3.3 从二轮开始都可以复用vision_messages 里的数据，里有type字段来区分疲劳和分神等场景
+3.5算法识别为空 算超时的逻辑不变
+
+改动点：
+1.vision-service 新增batch-replay， 入参：baselineWarnId、新 runId、轮号，根据baselineWarnId查询vision_messages获得模型识别结果，然后按照
+新的策略配置进行阈值校验，最后warnId变成baselineWarnId_轮号,新runId,阈值计算的结果放到vision_res表中。
+2.web-service服务，第一轮正常批跑，第二轮批跑时，新按照批跑配置进行热更新，然后按照第一轮的结果，把每一个warnid变成baselineWarnId，生成第二轮的runid
+和轮号，调用vision-service 新增的batch-replay接口，其他逻辑跟当下一样；第三轮同样复用第一轮模型的识别结果
+分析一下，上述方案是否有问题
+
+解答：
+3.1 manual_res的克隆在web 批量 clone 
+可以不用参数白名单
+不存在混合 type 的数据
+
+
+我重新梳理vision-service要做的内容
+1.新增批量接口 POST /internal/batch-strategy-replay/batch
+入参：
+{
+  "runId": "本轮runId",
+  "round": 2,
+  "items": [
+    { "baselineWarnId": "...", "outputWarnId": "..._r2" }
+  ]
+}
+
+第2+次轮批跑其实只要做两件事，一是获得StrategyResult，二是将结果保存到vision_res表中，具体如下：
+a.按照调用visionService.processStrategyByVideoType方法的链路来跑获得StrategyResult；只不过有些数据是直接从数据库里获取的
+messageData是通过查select content from vision_messages where warn_id = baselineWarnId and status = 'ASYNC_PROCESSING',content的值转的，
+CVResult cvResult = parseResponseToCVResult(response, videoId); visionService.parseResponseToCVResult方法的入参response是通过
+查select content from vision_messages where warn_id = baselineWarnId and status = 'ASYNC_RESPONSE_RECEIVED',content的值转的，
+processStrategyByVideoType方法中lookDownFuture可以直接查select content from vision_messages where warn_id = baselineWarnId and status = 'ASYNC_RESPONSE_INFER'，content返回的值如下：
+{"datetime":"2026-09-18 14:20:10","videoId":"02_65_6501_0_1bc8b1fa7feb48ce866ae65f63f5818e","requestId":"zXGNNk9E0GltNPipSCDV6f-cv-infer","status":"success","predictions":[{"label":"active_looking_down","score":0.979883},{"label":"squinting_eye","score":0.022087},{"label":"drowsy_eye_closure","score":0.006568}],"inferenceTimeMs":2269.71}
+lookDownFuture可以定义为map，key为predictions里label，value为对应的value。
+b.调用visionService.saveVisionResult方法将对应的值保存到vision_res表中
+
