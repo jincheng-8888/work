@@ -5,6 +5,9 @@ select TIMESTAMPDIFF(SECOND,t.processTime,t.createTime) AS dualtime,count(1) fro
 ) t GROUP BY dualtime ORDER BY dualtime
 HAVING dualtime > 8
 
+select TIMESTAMPDIFF(SECOND,processed_at,created_at) AS dualtime,warn_id,`status`,content,processed_at,created_at from vision_messages where processed_at > '2026-11-30'
+HAVING dualtime > 6
+
 select t.date_only as dateTime,TIMESTAMPDIFF(SECOND,t.processTime,t.createTime) AS dualtime,count(1) from (
 	select MIN(processed_at) as processTime,MAX(created_at) as createTime,warn_id,DATE(processed_at) as date_only from vision_messages
 	where processed_at > '2026-11-13' GROUP BY warn_id,date_only
