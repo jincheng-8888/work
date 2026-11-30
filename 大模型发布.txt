@@ -1,0 +1,83 @@
+一.安装uv
+1.安装 uv（如果尚未安装）：
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source $HOME/.local/bin/env  # 或重新打开终端
+
+二.创建 Python 3.12 环境并安装 vLLM：
+cd /home/app
+uv venv --python 3.12 --seed
+source .venv/bin/activate
+uv pip install vllm --torch-backend=auto
+
+
+三.安装 vLLM
+export UV_INDEX_URL="https://pypi.tuna.tsinghua.edu.cn/simple"
+或者
+echo 'export UV_INDEX_URL="https://pypi.tuna.tsinghua.edu.cn/simple"' >> ~/.bashrc
+source ~/.bashrc
+
+uv pip install vllm==0.22.0 --python /home/app/.venv/bin/python \
+    --extra-index-url https://wheels.vllm.ai/0.22.0/cu129/ \
+    --index-strategy unsafe-first-match
+
+
+四.huggingface-cli已废弃使用hf
+export HF_ENDPOINT=https://hf-mirror.com
+export HF_TOKEN="ms-651ff8dc-e41f-44d0-8bd1-180da6503dea"
+uv run hf download Qwen/Qwen-Drive-1.0-4B \
+    --token $HF_TOKEN \
+    --local-dir ./models/
+
+五.通过tmux启动模型
+新建会话：tmux new -s <session_name>
+例： tmux new -s vllm_qwen
+
+分离会话：Ctrl+b 然后按 d
+
+查看会话：tmux ls
+
+接入会话：tmux attach -t <session_name>
+
+关闭会话：在会话内输入 exit 或 Ctrl+d
+
+
+	
+uv run vllm serve /home/app/models/qwen-drive/Qwen-Drive-1.0-4B \
+    --served-model-name qwen-drive \
+    --dtype bfloat16 \
+    --max-model-len 4096 \
+    --gpu-memory-utilization 0.85 \
+    --port 8000
+	
+vllm serve /home/app/models/qwen-drive/Qwen-Drive-1.0-4B \
+    --served-model-name qwen-drive \
+    --dtype bfloat16 \
+    --max-model-len 4096 \
+    --gpu-memory-utilization 0.85 \
+    --port 8000 \
+    --logging-config.log_level info \
+    --enable-log-requests \
+    --enable-log-outputs 2>&1 | tee vllm_server.log
+	
+	
+vllm serve Qwen/Qwen3.5-4B \
+  --download-dir /home/app/models \
+  --port 8000 \
+  --tensor-parallel-size 1 \
+  --max-model-len 262144 \
+  --reasoning-parser qwen3
+  
+  
+  
+  
+  
+uv run hf download Qwen/Qwen3.5-4B \
+    --token $HF_TOKEN \
+    --local-dir ./models/Qwen3.5-4B
+	
+vllm serve /home/app/models/Qwen3.5-4B \
+--served-model-name Qwen3.5-4B \
+  --port 8000 \
+  --tensor-parallel-size 1 \
+  --max-model-len 262144 \
+  --reasoning-parser qwen3

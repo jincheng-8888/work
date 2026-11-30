@@ -114,13 +114,14 @@ root
 python3 minio2zos_mirror.py --prefix 20260102
 
 按月迁移
-nohup python3 minio2zos_mirror.py --month 202611 > minio2zos_mirror_202611.log 2>&1 &
+nohup python3 minio2zos_mirror.py --month 202601 > minio2zos_mirror_1.log 2>&1 &
 
 nohup python3 minio2zos_mirror.py --prefix 20260105/ > minio2zos_mirror_1.log 2>&1 &
 
 
-docker exec equipmentcheck-10 sh -c '
+docker exec equipmentcheck-11 sh -c '
 cd /app/logs
+
 echo "当天 begin 总量: $(grep -c -- "- begin" app_1.log)"
 echo "===== 每小时 ====="
 grep -- "- begin" app_1.log \
@@ -135,9 +136,16 @@ tail -f /app/logs/app_1.log
 
 F=/app/logs/app_1.log.2026-11-18.gz; D=$(echo "$F" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}'); echo "$D begin 总量: $(zcat "$F" | grep -c -- '- begin')"; zcat "$F" | grep -- '- begin' | awk '{print substr($2,1,2)}' | sort | uniq -c
 
-docker exec equipmentcheck-10 sh -c '
+docker exec equipmentcheck-11 sh -c '
 cd /app/logs
-F=app_1.log.2026-11-19.gz
+F=app_1.log.2026-11-18.gz
+D=$(echo "$F" | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}")
+echo "$D begin 总量: $(zcat "$F" | grep -c -- "- begin")"
+zcat "$F" | grep -- "- begin" | awk "{print substr(\$2,1,2)}" | sort | uniq -c '
+
+docker exec equipmentcheck-11 sh -c '
+cd /app/logs
+F=app_1.log.2026-11-18.gz
 D=$(echo "$F" | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}")
 echo "$D begin 总量: $(zcat "$F" | grep -c -- "- begin")"
 zcat "$F" | grep -- "- begin" | awk "{print substr(\$2,1,2)}" | sort | uniq -c '
@@ -159,4 +167,4 @@ echo "===== ALL DONE $(date) ====="
 echo "PID: $!"
 
 
-http://172.16.0.252:8000/equipment-check/20261101/17ZKjSyizNRNqk4UdA5fq0.jpg
+http://172.16.0.252:8000/equipment-check/20260106/13tJg5rHwFXLpngQk2W1s2.jpg
