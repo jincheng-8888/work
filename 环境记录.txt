@@ -3,7 +3,7 @@
 readonly@cv
 zl23odHnda@!doi
 
-cvman
+cvman@cv
 e98iwewq7JDHdz3u12
 
 生产环境登录数据库ssh配置
@@ -102,6 +102,7 @@ D3#Xk@K*xPIE
 
 kafka offset登录
 180.127.11.169:33262 
+33312
 oi4ooNga
 http://180.127.11.169:33259
 
