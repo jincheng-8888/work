@@ -170,7 +170,7 @@ echo "PID: $!"
 http://172.16.0.252:8000/equipment-check/20260106/13tJg5rHwFXLpngQk2W1s2.jpg
 
 nohup bash -c '
-  seq -w 5 13 | xargs -n 1 -P 2 bash -c '"'"'
+  seq -w 6 13 | xargs -n 1 -P 1 bash -c '"'"'
     day="202610$1"
     python3 minio2zos_mirror.py --prefix "$day/" \
       >> "minio2zos_mirror_${day}.log" 2>&1

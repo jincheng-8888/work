@@ -161,3 +161,7 @@ nohup java \
 -jar $javaName &
 
 nohup java -Xms12g -Xmx12g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=./dump.hprof '-Xlog:gc*:file=./gc.log:time,uptime,level,tags' -jar $javaName &
+
+
+查看minio的用户名和密码
+docker inspect minio --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -iE 'MINIO|ACCESS|SECRET|PASSWORD|USER'
