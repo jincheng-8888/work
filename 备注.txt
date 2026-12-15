@@ -165,3 +165,30 @@ nohup java -Xms12g -Xmx12g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:MaxMetaspac
 
 查看minio的用户名和密码
 docker inspect minio --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -iE 'MINIO|ACCESS|SECRET|PASSWORD|USER'
+
+
+======================================================================================================================================================================================================
+kafka 监听端口
+[root@ecm-2c19 ~]# grep -E "^(listeners|advertised.listeners|controller.listener.names|controller.quorum.voters)" /opt/kafka/config/kraft/server.properties
+controller.quorum.voters=1@localhost:9093
+listeners=PLAINTEXT://:8804,CONTROLLER://:9093
+advertised.listeners=PLAINTEXT://172.16.0.252:8804
+controller.listener.names=CONTROLLER
+
+有哪些topic
+/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:8804 --list
+
+有哪些group
+ /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:8804 --list
+ 
+查某个topic对应的group
+/opt/kafka/bin/kafka-consumer-groups.sh \
+>   --bootstrap-server localhost:8804 \
+>   --all-groups --describe \
+>   | grep 'cv-result'
+
+查这个topic是否有数据写入
+[root@ecm-2c19 config]# /opt/kafka/bin/kafka-run-class.sh kafka.tools.GetOffsetShell \
+>   --bootstrap-server localhost:8804 --topic cv-result
+
+cv-result:0:0  -- 说明没有数据写入

@@ -228,6 +228,10 @@ J7+P4v7]{(La
 172.16.0.64		特征模型		jumpserver	1
 172.16.0.73		特征模型		jumpserver	1
 172.16.0.200	特征模型		jumpserver	1
+特征模型通用密码
+root
+mQ0!aD2%vf
+
 172.17.0.11		时序模型		xshell	1
 172.17.0.10		时序模型		xshell	1
 172.17.0.9		时序模型		xshell	1
