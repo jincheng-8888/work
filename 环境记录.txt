@@ -3,7 +3,7 @@
 readonly@cv
 zl23odHnda@!doi
 
-cvman
+cvman@cv
 e98iwewq7JDHdz3u12
 
 生产环境登录数据库ssh配置
@@ -15,6 +15,9 @@ jxbd)312d!@34
 172.16.0.252
 root
 ?yd}-Gc7_iwa
+
+172.16.0.80
+nD1|hB1!qD
 
 测试环境数据库
 10.1.12.101:3306
@@ -99,6 +102,7 @@ D3#Xk@K*xPIE
 
 kafka offset登录
 180.127.11.169:33262 
+33312
 oi4ooNga
 http://180.127.11.169:33259
 
@@ -224,6 +228,10 @@ J7+P4v7]{(La
 172.16.0.64		特征模型		jumpserver	1
 172.16.0.73		特征模型		jumpserver	1
 172.16.0.200	特征模型		jumpserver	1
+特征模型通用密码
+root
+mQ0!aD2%vf
+
 172.17.0.11		时序模型		xshell	1
 172.17.0.10		时序模型		xshell	1
 172.17.0.9		时序模型		xshell	1
@@ -245,3 +253,5 @@ nvidia-smi
 
 
 223.109.239.11:33362
+登录端口 33312
+oi4ooNga

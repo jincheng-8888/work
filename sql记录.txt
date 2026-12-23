@@ -5,10 +5,16 @@ select TIMESTAMPDIFF(SECOND,t.processTime,t.createTime) AS dualtime,count(1) fro
 ) t GROUP BY dualtime ORDER BY dualtime
 HAVING dualtime > 8
 
+select TIMESTAMPDIFF(SECOND,processed_at,created_at) AS dualtime,warn_id,`status`,content,processed_at,created_at from vision_messages where processed_at > '2026-11-30'
+HAVING dualtime > 6
+
 select t.date_only as dateTime,TIMESTAMPDIFF(SECOND,t.processTime,t.createTime) AS dualtime,count(1) from (
 	select MIN(processed_at) as processTime,MAX(created_at) as createTime,warn_id,DATE(processed_at) as date_only from vision_messages
 	where type in ('1','2') and processed_at > '2026-12-05' GROUP BY warn_id,date_only
 ) t GROUP BY dateTime,dualtime ORDER BY dateTime,dualtime
+
+# 查非主防
+select * from vision_messages WHERE processed_at > '2026-12-04' and type in ('3','4') and resp_msg like '%"code":500%'
 
 #查具体响应时长的告警
 select TIMESTAMPDIFF(SECOND,MIN(processed_at),MAX(created_at)) AS dualtime,MIN(processed_at) as processTime,MAX(created_at) as createTime,warn_id from vision_messages
@@ -17,7 +23,7 @@ select TIMESTAMPDIFF(SECOND,MIN(processed_at),MAX(created_at)) AS dualtime,MIN(p
 
 #统计每天告警总数（注意type）
 select DATE(processed_at) as date_only,count(1) from vision_messages
-where status ='ASYNC_PROCESSING' and processed_at BETWEEN '2026-08-07' and '2026-08-15'
+where status ='ASYNC_PROCESSING' and type in ('1','2') and processed_at BETWEEN '2026-08-07' and '2026-08-15'
 GROUP BY date_only ORDER BY date_only
 
 #统计耗时低于8s总数（注意type）
@@ -41,7 +47,7 @@ select DATE(processed_at) as date_only,
 DATE_FORMAT(vm.processed_at , '%Y-%m-%d %H:%i:%s') AS second,
     COUNT(*) AS qps
 from vision_messages vm 
-where vm.processed_at BETWEEN '2026-08-19' and '2026-08-25' and vm.status ='ASYNC_PROCESSING'
+where vm.processed_at BETWEEN '2026-08-19' and '2026-08-25' and vm.status ='ASYNC_PROCESSING' and type in ('1','2') 
 GROUP BY date_only,second
 
 统计超时时间的qps
@@ -82,73 +88,6 @@ order by dualtime DESC;
 select TIMESTAMPDIFF(SECOND,processed_at,created_at) AS dualtime,warn_id from vision_messages 
 where request_id like '%-cv-infer' and created_at > '2026-07-18 00:00:00' 
 HAVING dualtime > 100
-
-#统计正误率
-select vr.created_at , vr.warn_id, mr.manual_res '客服判定结果（0正确，1错误，2未知）' ,vr.res '算法识别结果（0正例，1负例）', '' as '指标收集', vr.result_json '判定结果', vr.pose_metrics '角度指标', vr.url '视频url' 
-from vision_res vr 
-inner join manual_res mr on vr.warn_id  = mr.warn_id 
-where 
-vr.warn_id  in (
-	select vt.warn_id from (
-		select vr2.warn_id,count(*) wcnt
-		from vision_res vr2 
-		where vr2.created_at > '2026-07-08'
-		group by vr2.warn_id 
-		having wcnt = 1
-		) vt
-)
-union all
-
--- 194
-select distinct vr.created_at , vr.warn_id, mr.manual_res '客服判定结果（0正确，1错误，2未知）' ,vr.res '算法识别结果（0正例，1负例）', '' as '指标收集', vr.result_json '判定结果', vr.pose_metrics '角度指标', vr.url '视频url' 
-from vision_res vr 
-inner join manual_res mr on vr.warn_id  = mr.warn_id and mr.manual_res = 0
-where 
-vr.warn_id  in (
-	select vt.warn_id from (
-		select vr2.warn_id,count(*) wcnt
-		from vision_res vr2 
-		where vr2.created_at > '2026-07-08'
-		group by vr2.warn_id 
-		having wcnt > 1
-		) vt
-)
-
-union all
-
-select distinct vr.created_at , vr.warn_id, mr.manual_res '客服判定结果（0正确，1错误，2未知）' ,vr.res '算法识别结果（0正例，1负例）', '' as '指标收集', vr.result_json '判定结果', vr.pose_metrics '角度指标', vr.url '视频url' 
-from vision_res vr 
-inner join manual_res mr on vr.warn_id  = mr.warn_id and mr.manual_res <> 0
-where 
-vr.warn_id  in (
-	select vt.warn_id from (
-		select vr2.warn_id,count(*) wcnt
-		from vision_res vr2 
-		where vr2.created_at > '2026-07-08'
-		group by vr2.warn_id 
-		having wcnt > 1
-		) vt
-)
-and vr.warn_id not in 
-(
-  select t.warn_id from 
-  (
-	select distinct vr.created_at , vr.warn_id, mr.manual_res '客服判定结果（0正确，1错误，2未知）' ,vr.res '算法识别结果（0正例，1负例）', '' as '指标收集', vr.result_json '判定结果', vr.url '视频url' 
-	from vision_res vr 
-	inner join manual_res mr on vr.warn_id  = mr.warn_id and mr.manual_res = 0
-	where 
-            vr.warn_id  in (
-		select vt.warn_id from (
-			select vr2.warn_id,count(*) wcnt
-			from vision_res vr2 
-			where vr2.warn_id in ('13131','323232','322311','452212')
-			group by vr2.warn_id 
-			having wcnt > 1
-			) vt
-	)
-	) t
-) 
-
 
 
 SELECT * 
@@ -292,7 +231,7 @@ LEFT JOIN JSON_TABLE(
     )
 ) AS jt
     ON jt.label IN ('drowsy_eye_closure','active_looking_down','squinting_eye')
-WHERE t1.warn_id IN ('037d95a71cca47e09beaa0a48229fa03','48ad1b72e00441ce9a325f1bc2f9ea34','5c0b0d9928d043d2816cbe4aa2f00f2e','5b515830e48c40c08701055074eb950b','a838755238b64a90bed42a2cd6ccd51a','1fd4299db5784699b29a88643af7805a','')
+WHERE t1.warn_id IN ('')
   AND t1.`status` = 'ASYNC_RESPONSE_INFER'
 GROUP BY t1.warn_id;
 

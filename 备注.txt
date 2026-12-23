@@ -146,3 +146,49 @@ root@ecm-faca-0003:/home/app/models/DeepSeek-V4-Pro-Qwen3.5-9B-MTP-GGUF# llama-s
   --ctx-size 8192 \
   --reasoning off \
   --host 0.0.0.0 --port 6000
+  
+nohup   /home/app/llama.cpp/build/bin/llama-server -m ./DeepSeek-V4-Pro-Qwen3.5-9B-MTP-Q4_K_M.gguf --mmproj ./mmproj-F32.gguf --alias deepseek-9b --n-gpu-layers -1 --ctx-size 8192 --reasoning off --host 0.0.0.0 --port 6000
+
+
+nohup java \
+-Xms12g -Xmx12g \
+-XX:+UseG1GC \                             # 显式指定，虽然21默认就是，但写出来更清晰
+-XX:MaxGCPauseMillis=200 \                 # 目标最大停顿时间，G1会根据此值动态调整年轻代
+-XX:MaxMetaspaceSize=256m \                # 元空间 256M (对于普通SpringBoot够用，如果动态生成类多可调大)
+-XX:+HeapDumpOnOutOfMemoryError \          # OOM时自动导出堆快照
+-XX:HeapDumpPath=./dump.hprof \            # 务必使用 .hprof 后缀
+-Xlog:gc*:file=./gc.log:time,uptime,level,tags \ # JDK 21 统一日志，记录GC详情，便于排查
+-jar $javaName &
+
+nohup java -Xms12g -Xmx12g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=./dump.hprof '-Xlog:gc*:file=./gc.log:time,uptime,level,tags' -jar $javaName &
+
+
+查看minio的用户名和密码
+docker inspect minio --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -iE 'MINIO|ACCESS|SECRET|PASSWORD|USER'
+
+
+======================================================================================================================================================================================================
+kafka 监听端口
+[root@ecm-2c19 ~]# grep -E "^(listeners|advertised.listeners|controller.listener.names|controller.quorum.voters)" /opt/kafka/config/kraft/server.properties
+controller.quorum.voters=1@localhost:9093
+listeners=PLAINTEXT://:8804,CONTROLLER://:9093
+advertised.listeners=PLAINTEXT://172.16.0.252:8804
+controller.listener.names=CONTROLLER
+
+有哪些topic
+/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:8804 --list
+
+有哪些group
+ /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:8804 --list
+ 
+查某个topic对应的group
+/opt/kafka/bin/kafka-consumer-groups.sh \
+>   --bootstrap-server localhost:8804 \
+>   --all-groups --describe \
+>   | grep 'cv-result'
+
+查这个topic是否有数据写入
+[root@ecm-2c19 config]# /opt/kafka/bin/kafka-run-class.sh kafka.tools.GetOffsetShell \
+>   --bootstrap-server localhost:8804 --topic cv-result
+
+cv-result:0:0  -- 说明没有数据写入
