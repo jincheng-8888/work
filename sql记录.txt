@@ -7,7 +7,7 @@ HAVING dualtime > 8
 
 select t.date_only as dateTime,TIMESTAMPDIFF(SECOND,t.processTime,t.createTime) AS dualtime,count(1) from (
 	select MIN(processed_at) as processTime,MAX(created_at) as createTime,warn_id,DATE(processed_at) as date_only from vision_messages
-	where processed_at > '2026-11-13' GROUP BY warn_id,date_only
+	where type in ('1','2') and processed_at > '2026-12-05' GROUP BY warn_id,date_only
 ) t GROUP BY dateTime,dualtime ORDER BY dateTime,dualtime
 
 #查具体响应时长的告警

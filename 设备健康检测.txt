@@ -116,7 +116,7 @@ python3 minio2zos_mirror.py --prefix 20260102
 按月迁移
 nohup python3 minio2zos_mirror.py --month 202611 > minio2zos_mirror_202611.log 2>&1 &
 
-nohup python3 minio2zos_mirror.py --prefix 20260105/ > minio2zos_mirror_1.log 2>&1 &
+nohup python3 minio2zos_mirror.py --prefix 20260915 > minio2zos_mirror_20260915.log 2>&1 &
 
 
 docker exec equipmentcheck-10 sh -c '
@@ -157,6 +157,28 @@ done
 echo "===== ALL DONE $(date) ====="
 ' > migrate_20260106-31.log 2>&1 &
 echo "PID: $!"
+
+# -p 是线程，从20261128到月底
+nohup bash -o pipefail -c '
+  if [[ ! $1 =~ ^[0-9]{8}$ ]]; then
+    echo "开始日期格式应为 YYYYMMDD" >&2
+    exit 1
+  fi
+
+  month="${1:0:6}"
+  month_start="${1:0:4}-${1:4:2}-01"
+  start_day="${1:6:2}"
+
+  date -d "${month_start%??}${start_day}" +%F >/dev/null || exit 1
+  last_day=$(date -d "$month_start +1 month -1 day" +%d) || exit 1
+
+  seq -w "$start_day" "$last_day" | xargs -r -n 1 -P 4 bash -c '"'"'
+    day="$1$2"
+    python3 minio2zos_mirror.py --prefix "$day/" \
+      >> "minio2zos_mirror_${day}.log" 2>&1
+  '"'"' _ "$month"
+' _ 20261128 >> minio2zos_parallel.log 2>&1 </dev/null &
+
 
 
 http://172.16.0.252:8000/equipment-check/20261101/17ZKjSyizNRNqk4UdA5fq0.jpg
