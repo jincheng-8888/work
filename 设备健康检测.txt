@@ -51,7 +51,14 @@ curl -i -G "http://172.16.0.185:8001/check_face_exist" --data-urlencode "url=htt
 curl -X POST http://180.127.11.169:33361/api/v1/analyze/image \
   -H 'Content-Type: application/json' \
   -d '{"image_url":"https://gbc.cttic-beidou.com/tpss/message2/CameraShot/2026-10-10/19730613259/adapterCamera_risk_inspection_34dMW2AWk3Hy93fgJhL96_10_ch1_1.jpeg","output":{"include_objects":true}}'
-  
+
+
+curl -X POST http://127.0.0.1:8806/v1/inspect/image \
+  -H "Content-Type: application/json" \
+  -d '{
+    "image_url": "https://gbc.cttic-beidou.com/tpss/message4/CameraShot/2026-12-23/186073235805/adapterCamera_risk_inspection_35JR8Kzmt8IhVaID8K3NW_851308579_ch3_1.jpeg",
+    "camera_type": "auto"
+  }'
   
 http://10.1.12.100:9090/api/v1/buckets/cvimages/objects/download?preview=true&prefix=_escort_evidence_Cdo7XK5aLEbyccYptLm16_00_65_6504_1_280542da42d64c2abd31d30b63ccddf2.jpg
 
