@@ -6,7 +6,7 @@ select TIMESTAMPDIFF(SECOND,t.processTime,t.createTime) AS dualtime,count(1) fro
 HAVING dualtime > 8
 
 # 查超时
-select TIMESTAMPDIFF(SECOND,processed_at,created_at) AS dualtime,warn_id,content,`status`,type from vision_messages WHERE type in ('3,4') and processed_at > '2026-12-23' HAVING dualtime > 10
+select TIMESTAMPDIFF(SECOND,processed_at,created_at) AS dualtime,warn_id,content,`status`,type from vision_messages WHERE type in ('3','4') and processed_at > '2026-12-25' HAVING dualtime > 10
 
 # 查500异常
 select * from vision_messages WHERE type in ('3','4') and processed_at > '2026-12-22 21:00:00' and resp_msg like '%"code":500%' 

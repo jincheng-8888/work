@@ -173,3 +173,8 @@ controller.listener.names=CONTROLLER
 >   --bootstrap-server localhost:8804 --topic cv-result
 
 cv-result:0:0  -- 说明没有数据写入
+
+
+
+======================
+非主防增加开关控制，平衡资源和功能
